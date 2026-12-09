@@ -1,9 +1,8 @@
 services:
   rollcall:
-    image: ghcr.io/depuits/rollcall:latest   # replace OWNER/REPO, use a sha-… tag to pin a version
+    image: ghcr.io/depuits/rollcall:latest   # use a sha-… tag to pin a version
     container_name: rollcall
     restart: unless-stopped
-    env_file: rollcall.env
     environment:
       TZ: Europe/Brussels
       Discord__ClientId: "CHANGE_ME"
