@@ -1,0 +1,24 @@
+@inject TimeProvider Time
+
+<span class="badge @css">@text</span>
+
+@code {
+    [Parameter, EditorRequired] public GameNight Night { get; set; } = null!;
+    [Parameter, EditorRequired] public int TablesTaken { get; set; }
+
+    private string css = "";
+    private string text = "";
+
+    protected override void OnParametersSet()
+    {
+        var state = Night.GetBookingState(Time.GetUtcNow(), TablesTaken);
+        (css, text) = state switch
+        {
+            BookingState.Open => ("bg-success", "Open for reservations"),
+            BookingState.Full => ("bg-warning text-dark", "Full"),
+            BookingState.Closed => ("bg-secondary", "Reservations closed"),
+            _ => ("bg-info text-dark",
+                  $"Opens {TimeZoneInfo.ConvertTime(Night.OpensAt, Time.LocalTimeZone):ddd d MMM HH:mm}")
+        };
+    }
+}

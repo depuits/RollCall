@@ -1,0 +1,13 @@
+**/bin
+**/obj
+.git
+.github
+.vs
+.vscode
+*.db
+*.db-shm
+*.db-wal
+docker.env
+Dockerfile
+docker-compose*.yml
+README.md

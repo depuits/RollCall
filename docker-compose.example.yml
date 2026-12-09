@@ -1,0 +1,20 @@
+services:
+  rollcall:
+    image: ghcr.io/depuits/rollcall:latest   # replace OWNER/REPO, use a sha-… tag to pin a version
+    container_name: rollcall
+    restart: unless-stopped
+    env_file: rollcall.env
+    environment:
+      TZ: Europe/Brussels
+      Discord__ClientId: "CHANGE_ME"
+      Discord__ClientSecret: "CHANGE_ME"
+      Discord__GuildId: "CHANGE_ME"
+      # Discord__RequiredRoleId: "CHANGE_ME"   # optional: members also need this role
+    # Only reachable from the host, so only reverse proxy can talk to it
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - rollcall-data:/data   # SQLite database + data protection keys
+
+volumes:
+  rollcall-data:

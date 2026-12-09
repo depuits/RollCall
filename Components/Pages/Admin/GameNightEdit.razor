@@ -1,0 +1,199 @@
+@page "/admin/game-nights/new"
+@page "/admin/game-nights/{Id:guid}/edit"
+@attribute [Authorize(Roles = "Admin")]
+@inject GameNightService Nights
+@inject NavigationManager Nav
+@inject TimeProvider Time
+
+<PageTitle>@(Id is null ? "New" : "Edit") game night</PageTitle>
+
+<h1>@(Id is null ? "New game night" : "Edit game night")</h1>
+
+@if (notFound)
+{
+    <p>This game night doesn't exist.</p>
+    <a href="/admin/game-nights">Back to the list</a>
+}
+else if (form is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        @if (error is not null)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label">Title</label>
+            <InputText class="form-control" @bind-Value="form.Title" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Description</label>
+            <InputTextArea class="form-control" rows="3" @bind-Value="form.Description" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Location</label>
+            <InputText class="form-control" @bind-Value="form.Location" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Date</label>
+			<InputDate class="form-control" Type="InputDateType.Date" @bind-Value="form.Date" min="@MinDate" />
+        </div>
+
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Reservations open</label>
+                <InputDate class="form-control" Type="InputDateType.DateTimeLocal"
+                           @bind-Value="form.OpensAt" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Reservations close</label>
+                <InputDate class="form-control" Type="InputDateType.DateTimeLocal"
+                           @bind-Value="form.ClosesAt" min="@MinDate" />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Total tables</label>
+            <InputNumber class="form-control" @bind-Value="form.TotalTables" />
+        </div>
+
+        <div class="form-check mb-3">
+            <InputCheckbox class="form-check-input" id="published" @bind-Value="form.IsPublished" />
+            <label class="form-check-label" for="published">
+                Published (visible to members)
+            </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" disabled="@saving">Save</button>
+        <a class="btn btn-link" href="/admin/game-nights">Cancel</a>
+
+		@if (Id is not null)
+		{
+			<a class="btn btn-link" href="/game-nights/@Id">View</a>
+		}
+
+    </EditForm>
+
+	@if (Id is not null)
+    {
+        <hr />
+
+        @if (!confirmingDelete)
+        {
+            <button type="button" class="btn btn-outline-danger"
+                    @onclick="() => confirmingDelete = true">
+                Delete game night
+            </button>
+        }
+        else
+        {
+            <div class="alert alert-danger">
+                <p>
+                    Delete this game night?
+                    @if (reservationCount > 0)
+                    {
+                        <strong>This also deletes @reservationCount reservation(s) and their participants.</strong>
+                    }
+                    This can't be undone.
+                </p>
+                <button type="button" class="btn btn-danger" @onclick="DeleteAsync" disabled="@saving">
+                    Yes, delete
+                </button>
+                <button type="button" class="btn btn-link" @onclick="() => confirmingDelete = false">
+                    Cancel
+                </button>
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private GameNightForm? form;
+    private string? error;
+    private bool notFound;
+    private bool saving;
+	private bool confirmingDelete;
+	private int reservationCount;
+
+	// Only restrict the picker when creating; the service enforces the real rule
+	private string? MinDate => Id is null ? Time.GetLocalNow().ToString("yyyy-MM-dd") : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id is null)
+        {
+            form = GameNightForm.CreateDefault(Time);
+            return;
+        }
+
+        var night = await Nights.GetAsync(Id.Value, includeUnpublished: true);
+        if (night is null)
+        {
+            notFound = true;
+            return;
+        }
+
+        form = GameNightForm.FromEntity(night, Time.LocalTimeZone);
+		reservationCount = night.Reservations.Count;
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        saving = true;
+        try
+        {
+            var input = form!.ToEntity(Time.LocalTimeZone);
+
+            if (Id is null)
+            {
+                var created = await Nights.CreateAsync(input);
+                if (!created.Ok) { error = created.Error; return; }
+            }
+            else
+            {
+                var updated = await Nights.UpdateAsync(Id.Value, input);
+                if (!updated.Ok) { error = updated.Error; return; }
+            }
+
+            Nav.NavigateTo("/admin/game-nights");
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+	private async Task DeleteAsync()
+	{
+		error = null;
+		saving = true;
+		try
+		{
+			var result = await Nights.DeleteAsync(Id!.Value);
+			if (!result.Ok)
+			{
+				error = result.Error;
+				confirmingDelete = false;
+				return;
+			}
+			Nav.NavigateTo("/admin/game-nights");
+		}
+		finally
+		{
+			saving = false;
+		}
+	}
+}

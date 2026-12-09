@@ -1,0 +1,42 @@
+@inject GameNightService Nights
+
+@if (items is null)
+{
+    <p>Loading…</p>
+}
+else if (items.Count == 0)
+{
+    <p>No upcoming game nights yet.</p>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var item in items)
+        {
+            <a class="list-group-item list-group-item-action"
+               href="/game-nights/@item.Night.Id">
+                <div class="d-flex justify-content-between align-items-start">
+                    <h5 class="mb-1">@item.Night.Title</h5>
+                    <BookingBadge Night="item.Night" TablesTaken="item.TablesTaken" />
+                </div>
+                <p class="mb-1">
+                    @item.Night.Date.ToString("dddd d MMMM yyyy")
+                    @if (!string.IsNullOrWhiteSpace(item.Night.Location))
+                    {
+                        <text> · @item.Night.Location</text>
+                    }
+                </p>
+                <small class="text-muted">
+                    @item.TablesFree of @item.Night.TotalTables tables free
+                </small>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private List<GameNightSummary>? items;
+
+    protected override async Task OnInitializedAsync()
+        => items = await Nights.GetUpcomingAsync();
+}

@@ -1,0 +1,67 @@
+@page "/admin/game-nights"
+@attribute [Authorize(Roles = "Admin")]
+@inject GameNightService Nights
+
+<PageTitle>Manage game nights</PageTitle>
+
+<h1>Manage game nights</h1>
+
+<p>
+    <a class="btn btn-primary" href="/admin/game-nights/new">New game night</a>
+</p>
+
+@if (items is null)
+{
+    <p>Loading…</p>
+}
+else if (items.Count == 0)
+{
+    <p>No game nights yet.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Date</th>
+                <th>Location</th>
+                <th>Tables</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in items)
+            {
+                <tr>
+                    <td>@item.Night.Title</td>
+                    <td>@item.Night.Date.ToString("ddd d MMM yyyy")</td>
+                    <td>@item.Night.Location</td>
+                    <td>@item.TablesTaken / @item.Night.TotalTables</td>
+                    <td>
+                        @if (item.Night.IsPublished)
+                        {
+                            <span class="badge bg-success">Published</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Draft</span>
+                        }
+                    </td>
+					<td class="text-nowrap">
+						<a class="btn btn-sm btn-outline-secondary" href="/game-nights/@item.Night.Id">View</a>
+						<a class="btn btn-sm btn-outline-primary" href="/admin/game-nights/@item.Night.Id/edit">Edit</a>
+					</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<GameNightSummary>? items;
+
+    protected override async Task OnInitializedAsync()
+        => items = await Nights.GetAllAsync();
+}

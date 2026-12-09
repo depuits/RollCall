@@ -1,0 +1,31 @@
+<AuthorizeView>
+    <Authorized>
+        <div class="d-flex align-items-center gap-3">
+            @{
+                var avatar = context.User.FindFirst("urn:discord:avatar:url")?.Value;
+            }
+            @if (!string.IsNullOrEmpty(avatar))
+            {
+                <img src="@avatar" alt="" width="28" height="28" class="rounded-circle" />
+            }
+
+            <span class="d-none d-sm-inline">@context.User.Identity?.Name</span>
+
+            <AuthorizeView Roles="Admin" Context="admin">
+                <span class="badge bg-primary">Admin</span>
+            </AuthorizeView>
+
+            <form method="post" action="/logout" class="m-0">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                    <span class="bi bi-box-arrow-right" aria-hidden="true"></span> Log out
+                </button>
+            </form>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <a href="/login" data-enhanced-nav="false" class="btn btn-sm btn-primary">
+            <span class="bi bi-discord" aria-hidden="true"></span> Log in with Discord
+        </a>
+    </NotAuthorized>
+</AuthorizeView>

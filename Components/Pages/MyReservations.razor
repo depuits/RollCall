@@ -1,0 +1,62 @@
+@page "/my-reservations"
+@attribute [Authorize]
+@inject ReservationService Reservations
+
+<PageTitle>My reservations</PageTitle>
+
+<h1>My reservations</h1>
+
+@if (items is null)
+{
+    <p>Loading…</p>
+}
+else if (items.Count == 0)
+{
+    <p>You're not part of any upcoming reservation yet.</p>
+    <a href="/">Browse game nights</a>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var r in items)
+        {
+            <a class="list-group-item list-group-item-action"
+               href="/game-nights/@r.GameNightId">
+                <div class="d-flex justify-content-between align-items-start">
+                    <h5 class="mb-1">@r.Name</h5>
+                    @if (r.OwnerId == currentUserId)
+                    {
+                        <span class="badge bg-primary">Host</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">Player</span>
+                    }
+                </div>
+                <p class="mb-1">
+                    @r.GameNight.Title · @r.GameNight.Date.ToString("ddd d MMM yyyy")
+                </p>
+                <small class="text-muted">
+                    @r.Game · @r.TablesRequired table(s) ·
+                    @r.Participants.Count / @r.MaxParticipants players ·
+                    @string.Join(", ", r.Participants.OrderBy(p => p.JoinedAt).Select(p => p.DisplayName))
+                </small>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = null!;
+
+    private List<Reservation>? items;
+    private Guid? currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUserId = (await AuthState).User.GetUserId();
+        items = currentUserId is null
+            ? new()
+            : await Reservations.GetUserReservationsAsync(currentUserId.Value);
+    }
+}

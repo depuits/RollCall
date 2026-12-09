@@ -1,0 +1,255 @@
+@inject ReservationService Reservations
+
+<div class="list-group-item">
+    @if (editing)
+    {
+        <ReservationFormView GameNightId="Reservation.GameNightId"
+                             FreeTables="FreeTables + Reservation.TablesRequired"
+                             Existing="Reservation"
+                             OnCreated="HandleSavedAsync"
+                             OnCancelled="() => editing = false" />
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h5 class="mb-1">@Reservation.Name</h5>
+                <p class="mb-1">
+                    @Reservation.Game · @Reservation.TablesRequired table(s) ·
+                    @Reservation.Participants.Count / @Reservation.MaxParticipants players
+                </p>
+                @if (!string.IsNullOrWhiteSpace(Reservation.Description))
+                {
+                    <p class="mb-1" style="white-space: pre-line">@Reservation.Description</p>
+                }
+                <small class="text-muted">
+                    Hosted by @Reservation.Owner.DisplayName
+                    @if (!managing)
+                    {
+                        <text> · @string.Join(", ", Players.Select(p => p.DisplayName))</text>
+                    }
+                </small>
+            </div>
+
+            <div class="text-end ms-3 text-nowrap">
+                @if (IsOwner)
+                {
+                    <span class="badge bg-primary">Your reservation</span>
+                }
+                else if (IsMember)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@busy"
+                            @onclick="() => RunAsync(() => Reservations.LeaveAsync(Reservation.Id, CurrentUserId!.Value))">
+                        Leave
+                    </button>
+                }
+                else if (IsFull)
+                {
+                    <span class="badge bg-warning text-dark">Full</span>
+                }
+                else if (WindowOpen && !HasOwnReservation)
+                {
+                    <button class="btn btn-sm btn-primary" disabled="@busy"
+                            @onclick="() => RunAsync(() => Reservations.JoinAsync(Reservation.Id, CurrentUserId!.Value))">
+                        Join
+                    </button>
+                }
+
+                @if (CanManage)
+                {
+                    <button class="btn btn-sm btn-outline-secondary ms-1"
+                            @onclick="ToggleManageAsync">
+                        @(managing ? "Done" : "Manage")
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (error is not null)
+        {
+            <div class="alert alert-danger mt-2 mb-0">@error</div>
+        }
+
+        @if (managing)
+        {
+            <hr />
+
+            <h6>Players</h6>
+            <ul class="list-unstyled">
+                @foreach (var p in Players)
+                {
+                    <li class="d-flex justify-content-between align-items-center mb-1">
+                        <span>
+                            @p.DisplayName &nbsp;
+                            @if (p.UserId is null)
+                            {
+                                <span class="badge bg-light text-dark border">guest</span>
+                            }
+                            @if (p.UserId == Reservation.OwnerId)
+                            {
+                                <span class="badge bg-primary">host</span>
+                            }
+                        </span>
+                        @if (p.UserId != Reservation.OwnerId)
+                        {
+                            <button class="btn btn-sm btn-outline-danger" disabled="@busy"
+                                    @onclick="() => RunAsync(() => Reservations.RemoveParticipantAsync(Reservation.Id, CurrentUserId!.Value, p.Id))">
+                                Remove
+                            </button>
+                        }
+                    </li>
+                }
+            </ul>
+
+			@if (!IsFull)
+			{
+				<div class="mb-3">
+					<label class="form-label small mb-1">Add a registered member</label>
+					<div class="input-group" style="max-width: 24rem">
+						<select class="form-select" @bind="selectedUserId">
+							<option value="">Choose a member…</option>
+							@foreach (var u in availableUsers)
+							{
+								<option value="@u.Id">@u.DisplayName</option>
+							}
+						</select>
+						<button class="btn btn-outline-primary"
+								disabled="@(busy || selectedUserId is null)"
+								@onclick="AddMemberAsync">
+							Add
+						</button>
+					</div>
+				</div>
+
+				<div class="mb-3">
+					<label class="form-label small mb-1">Add a guest (no account)</label>
+					<div class="input-group" style="max-width: 24rem">
+						<input class="form-control" placeholder="Name"
+							maxlength="100" @bind="guestName" @bind:event="oninput" />
+						<button class="btn btn-outline-primary" disabled="@busy"
+								@onclick="AddGuestAsync">
+							Add
+						</button>
+					</div>
+				</div>
+			}
+
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => editing = true">
+                Edit reservation
+            </button>
+
+            @if (!confirmingCancel)
+            {
+                <button class="btn btn-sm btn-outline-danger ms-1"
+                        @onclick="() => confirmingCancel = true">
+                    Cancel reservation
+                </button>
+            }
+            else
+            {
+                <div class="alert alert-danger mt-3 mb-0">
+                    <p class="mb-2">
+                        Cancel “@Reservation.Name”? This frees the tables for everyone.
+                    </p>
+                    <button class="btn btn-sm btn-danger" disabled="@busy"
+                            @onclick="CancelReservationAsync">
+                        Yes, cancel it
+                    </button>
+                    <button class="btn btn-sm btn-link" @onclick="() => confirmingCancel = false">
+                        Keep it
+                    </button>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Reservation Reservation { get; set; } = null!;
+    [Parameter] public Guid? CurrentUserId { get; set; }
+    [Parameter] public bool IsAdmin { get; set; }
+    [Parameter] public bool WindowOpen { get; set; }
+    // True when the current user already takes part in a reservation on this night
+    [Parameter] public bool HasOwnReservation { get; set; }
+    // Tables still free on this night (without this reservation's own tables)
+    [Parameter] public int FreeTables { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool managing;
+    private bool editing;
+    private bool confirmingCancel;
+    private bool busy;
+    private string? error;
+    private string guestName = "";
+
+    private bool IsOwner => CurrentUserId is not null && Reservation.OwnerId == CurrentUserId;
+    private bool IsMember => CurrentUserId is not null
+        && Reservation.Participants.Any(p => p.UserId == CurrentUserId);
+    private bool IsFull => Reservation.Participants.Count >= Reservation.MaxParticipants;
+    private bool CanManage => IsOwner || IsAdmin;
+
+	private List<User> availableUsers = new();
+	private Guid? selectedUserId;
+
+    private IEnumerable<ReservationParticipant> Players
+        => Reservation.Participants.OrderBy(p => p.JoinedAt);
+
+	private async Task ToggleManageAsync()
+	{
+		managing = !managing;
+		confirmingCancel = false;
+		error = null;
+		if (managing) await LoadAvailableAsync();
+	}
+
+	private async Task LoadAvailableAsync()
+		=> availableUsers = await Reservations.GetAvailableUsersAsync(Reservation.GameNightId);
+
+
+    private async Task HandleSavedAsync()
+    {
+        editing = false;
+        await OnChanged.InvokeAsync();
+    }
+
+	private async Task AddMemberAsync()
+	{
+		if (selectedUserId is null) return;
+
+		await RunAsync(
+			() => Reservations.AddMemberAsync(Reservation.Id, CurrentUserId!.Value, selectedUserId.Value),
+			onSuccess: () => selectedUserId = null);
+	}
+    private async Task AddGuestAsync()
+    {
+        await RunAsync(() => Reservations.AddGuestAsync(Reservation.Id, CurrentUserId!.Value, guestName),
+                       onSuccess: () => guestName = "");
+    }
+
+    private async Task CancelReservationAsync()
+    {
+        await RunAsync(() => Reservations.CancelAsync(Reservation.Id, CurrentUserId!.Value));
+    }
+
+    private async Task RunAsync(Func<Task<ServiceResult>> action, Action? onSuccess = null)
+    {
+        if (CurrentUserId is null) return;
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await action();
+            if (result.Ok) onSuccess?.Invoke();
+            else error = result.Error;
+
+            confirmingCancel = false;
+            await OnChanged.InvokeAsync();   // reload either way, the data may have changed
+			if (managing) await LoadAvailableAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

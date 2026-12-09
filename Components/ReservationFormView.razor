@@ -1,0 +1,113 @@
+@inject ReservationService Reservations
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">@(Existing is null ? "New reservation" : "Edit reservation")</h5>
+
+        <EditForm Model="form" OnValidSubmit="SubmitAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            @if (error is not null)
+            {
+                <div class="alert alert-danger">@error</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label">Name</label>
+                <InputText class="form-control" @bind-Value="form.Name"
+                           placeholder="e.g. Catan with the regulars" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Game</label>
+                <InputText class="form-control" @bind-Value="form.Game" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Description (optional)</label>
+                <InputTextArea class="form-control" rows="2" @bind-Value="form.Description" />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Tables needed</label>
+                    <InputNumber class="form-control" @bind-Value="form.TablesRequired"
+                                 min="1" max="@FreeTables" />
+                    <div class="form-text">@FreeTables table(s) available</div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Max players (including the host)</label>
+                    <InputNumber class="form-control" @bind-Value="form.MaxParticipants"
+                                 min="@MinPlayers" />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" disabled="@saving">
+                @(Existing is null ? "Create reservation" : "Save changes")
+            </button>
+            <button type="button" class="btn btn-link" @onclick="Cancel">Cancel</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid GameNightId { get; set; }
+    [Parameter, EditorRequired] public int FreeTables { get; set; }
+    // When set, the form edits this reservation instead of creating a new one
+    [Parameter] public Reservation? Existing { get; set; }
+    [Parameter] public EventCallback OnCreated { get; set; }
+    [Parameter] public EventCallback OnCancelled { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = null!;
+
+    private ReservationForm form = new();
+    private string? error;
+    private bool saving;
+
+    private int MinPlayers => Existing?.Participants.Count ?? 1;
+
+    protected override void OnInitialized()
+        => form = Existing is null ? new ReservationForm() : ReservationForm.FromEntity(Existing);
+
+    private async Task SubmitAsync()
+    {
+        error = null;
+
+        var userId = (await AuthState).User.GetUserId();
+        if (userId is null)
+        {
+            error = "You need to log in again.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            ServiceResult result;
+            if (Existing is null)
+            {
+                var created = await Reservations.CreateAsync(GameNightId, userId.Value, form.ToInput());
+                result = created.Ok ? ServiceResult.Success() : ServiceResult.Fail(created.Error!);
+            }
+            else
+            {
+                result = await Reservations.UpdateAsync(Existing.Id, userId.Value, form.ToInput());
+            }
+
+            if (!result.Ok)
+            {
+                error = result.Error;
+                return;
+            }
+
+            await OnCreated.InvokeAsync();
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private Task Cancel() => OnCancelled.InvokeAsync();
+}

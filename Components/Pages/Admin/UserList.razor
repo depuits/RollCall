@@ -1,0 +1,131 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@inject UserService Users
+@inject TimeProvider Time
+
+<PageTitle>Manage users</PageTitle>
+
+<h1>Manage users</h1>
+
+<p class="text-muted">
+    Users appear here after their first login. Admins can manage game nights and other admins.
+</p>
+
+@if (message is not null)
+{
+    <div class="alert @(messageIsError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (users is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th></th>
+                <th>Name</th>
+                <th>First login</th>
+                <th>Role</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in users)
+            {
+                <tr>
+                    <td style="width:48px">
+                        @if (!string.IsNullOrEmpty(u.AvatarUrl))
+                        {
+                            <img src="@u.AvatarUrl" alt="" width="32" height="32"
+                                 class="rounded-circle" />
+                        }
+                    </td>
+                    <td>
+                        @u.DisplayName
+                        @if (u.Id == currentUserId)
+                        {
+                            <span class="text-muted"> (you)</span>
+                        }
+                    </td>
+                    <td>@TimeZoneInfo.ConvertTime(u.CreatedAt, Time.LocalTimeZone).ToString("d MMM yyyy")</td>
+                    <td>
+                        @if (u.IsAdmin)
+                        {
+                            <span class="badge bg-primary">Admin</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Member</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        @if (u.IsAdmin)
+                        {
+							@if (u.Id == currentUserId)
+							{
+								<small class="text-muted">You can't remove your own admin rights</small>
+							}
+							else
+							{
+								<button class="btn btn-sm btn-outline-danger"
+										disabled="@busy"
+										@onclick="() => SetAdminAsync(u, false)">
+									Remove admin
+								</button>
+							}
+						}
+						else
+						{
+							<button class="btn btn-sm btn-outline-primary"
+									disabled="@busy"
+									@onclick="() => SetAdminAsync(u, true)">
+								Make admin
+							</button>
+						}
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = null!;
+
+    private List<User>? users;
+    private Guid? currentUserId;
+    private string? message;
+    private bool messageIsError;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUserId = (await AuthState).User.GetUserId();
+        users = await Users.GetAllAsync();
+    }
+
+    private async Task SetAdminAsync(User target, bool makeAdmin)
+    {
+        if (currentUserId is null) return;
+
+        busy = true;
+        message = null;
+        try
+        {
+            var result = await Users.SetAdminAsync(currentUserId.Value, target.Id, makeAdmin);
+            messageIsError = !result.Ok;
+            message = result.Ok
+                ? $"{target.DisplayName} is now {(makeAdmin ? "an admin" : "a member")}."
+                : result.Error;
+
+            users = await Users.GetAllAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -1,0 +1,162 @@
+@page "/game-nights/{Id:guid}"
+@attribute [Authorize]
+@inject GameNightService Nights
+@inject ReservationService Reservations
+@inject TimeProvider Time
+
+<PageTitle>@(night?.Title ?? "Game night")</PageTitle>
+
+@if (notFound)
+{
+    <h1>Game night not found</h1>
+    <a href="/">Back to all game nights</a>
+}
+else if (night is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <p><a href="/">← All game nights</a></p>
+
+    <h1>
+        @night.Title
+        @if (!night.IsPublished)
+        {
+            <span class="badge bg-secondary fs-6">Draft</span>
+        }
+    @if (isAdmin)
+    {
+        <a class="btn btn-sm btn-outline-primary ms-3" href="/admin/game-nights/@night.Id/edit">
+            Edit game night
+        </a>
+    }
+
+    </h1>
+
+    <p>
+        <strong>@night.Date.ToString("dddd d MMMM yyyy")</strong>
+        @if (!string.IsNullOrWhiteSpace(night.Location))
+        {
+            <text> · @night.Location</text>
+        }
+    </p>
+
+    <p>
+        <BookingBadge Night="night" TablesTaken="tablesTaken" />
+        <span class="text-muted ms-2">
+            @(night.TotalTables - tablesTaken) of @night.TotalTables tables free
+        </span>
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(night.Description))
+    {
+        <p style="white-space: pre-line">@night.Description</p>
+    }
+
+    var now = Time.GetUtcNow();
+    var state = night.GetBookingState(now, tablesTaken);
+    var windowOpen = night.IsPublished && night.IsWindowOpen(now);
+
+	@if (night.IsPublished && state == BookingState.Open && myReservation is null)
+	{
+		@if (!showForm)
+		{
+			<p>
+				<button class="btn btn-primary" @onclick="() => showForm = true">
+					Create a reservation
+				</button>
+			</p>
+		}
+		else
+		{
+			<ReservationFormView GameNightId="night.Id"
+								FreeTables="night.TotalTables - tablesTaken"
+								OnCreated="HandleCreatedAsync"
+								OnCancelled="() => showForm = false" />
+		}
+	}
+	else if (myReservation is not null && windowOpen)
+	{
+		<p class="text-muted">
+			You're part of “@myReservation.Name”.
+			@(myReservation.OwnerId == currentUserId
+				? "You can't create or join another reservation on this night while you host this one."
+				: "Leave it first if you want to join or create another one.")
+		</p>
+	}
+
+    <h2>Reservations</h2>
+
+	@if (openReservations.Count == 0)
+	{
+		<p>No reservations yet.</p>
+	}
+	else
+	{
+		<div class="list-group">
+			@foreach (var r in openReservations)
+			{
+				<ReservationCard @key="r.Id"
+								Reservation="r"
+								CurrentUserId="currentUserId"
+								IsAdmin="isAdmin"
+								WindowOpen="windowOpen"
+								HasOwnReservation="myReservation is not null"
+								FreeTables="night.TotalTables - tablesTaken"
+								OnChanged="LoadAsync" />
+			}
+		</div>
+	}
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = null!;
+
+    private GameNight? night;
+    private bool notFound;
+	private bool isAdmin;
+    private bool showForm;
+    private int tablesTaken;
+    private List<Reservation> openReservations = new();
+	private Reservation? myReservation;
+	private Guid? currentUserId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        notFound = false;
+        showForm = false;
+        night = null;
+
+    	isAdmin = (await AuthState).User.IsInRole("Admin");
+		currentUserId = (await AuthState).User.GetUserId();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        night = await Nights.GetAsync(Id, includeUnpublished: isAdmin);
+
+        if (night is null)
+        {
+            notFound = true;
+            return;
+        }
+
+        openReservations = night.Reservations
+            .Where(r => r.Status == ReservationStatus.Open)
+            .OrderBy(r => r.CreatedAt)
+            .ToList();
+        tablesTaken = openReservations.Sum(r => r.TablesRequired);
+
+		myReservation = currentUserId is null ? null : openReservations.FirstOrDefault(r =>
+			r.Participants.Any(p => p.UserId == currentUserId));
+    }
+
+    private async Task HandleCreatedAsync()
+    {
+        showForm = false;
+        await LoadAsync();
+    }
+}

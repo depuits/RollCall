@@ -1,0 +1,17 @@
+﻿@page "/"
+
+<PageTitle>RollCall</PageTitle>
+
+<h1>RollCall</h1>
+
+<AuthorizeView>
+    <Authorized>
+		<p>Welcome back, @context.User.Identity?.Name.</p>
+		<h2>Upcoming game nights</h2>
+		<UpcomingGameNights />
+    </Authorized>
+    <NotAuthorized>
+        <p>Reserve tables and seats for our game nights.</p>
+        <a href="/login" data-enhanced-nav="false">Log in with Discord</a>
+    </NotAuthorized>
+</AuthorizeView>
